@@ -34,6 +34,9 @@ ARG APP_URL=https://crm.app.garza.online
 WORKDIR /crm
 RUN git clone --depth 1 --branch "${CRM_REF}" https://github.com/trycompai/crm.git .
 RUN bun install --frozen-lockfile
+# eve's DefaultSandbox resolves to the "just-bash" provider outside Vercel,
+# and that package is not bundled with eve (build AND runtime need it).
+RUN cd apps/agent && bun add just-bash@3.6.2
 # Dummy DB URL: the build must not need a live database. If a prerender ever
 # touches Prisma it fails the build loudly rather than silently using prod.
 ENV NODE_ENV=production \
