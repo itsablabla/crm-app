@@ -13,7 +13,9 @@
 # - packages/db postinstall runs `prisma generate` during bun install.
 # - Migrations run at API startup: `prisma migrate deploy`.
 
-FROM node:22-bookworm-slim AS base
+# Node 24: the eve agent framework requires Node >= 24 (upstream engines only
+# says >=22, but apps/agent's build fails on 22).
+FROM node:24-bookworm-slim AS base
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates openssl curl unzip \
  && rm -rf /var/lib/apt/lists/*
