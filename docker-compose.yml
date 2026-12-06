@@ -6,39 +6,25 @@
 # routed to the NestJS API with the dedicated router below (priority 100,
 # same host), matching how the API serves /api/auth/* on its own origin.
 #
-# All ${VARIABLES} are resolved by Coolify from the application's
-# environment variables.
+# Configuration: /data/crm/crm.env on the Docker host (root:root 0600) holds
+# every environment value — see README. It is mounted with env_file: instead
+# of Coolify env interpolation on purpose: the base64 secrets end in "=" and
+# get mangled through the Coolify env-row/interpolation pipeline. env_file
+# delivers the bytes verbatim.
 #
 # Prebuilt image: the monorepo image is built once (see README) and tagged
 # `crm-app:latest` on the Docker host; all three runtime services reference
-# it and pick their own command. No `build:` sections here on purpose —
-# Coolify's compose-build path is slow/fragile for this 1.3GB Bun/Turborepo
-# image on this server, and the runtime image already contains all three
-# entrypoints. pull_policy: never keeps compose from trying to pull the
-# local-only image from a registry.
-
-x-crm-env: &crm-env
-  NODE_ENV: production
-  DATABASE_URL: ${DATABASE_URL}
-  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
-  ALLOWED_SIGN_IN: ${ALLOWED_SIGN_IN}
-  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
-  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
-  API_URL: ${API_URL}
-  APP_URL: ${APP_URL}
-  AGENT_URL: http://crm-agent:2000
-  AGENT_BRIDGE_SECRET: ${AGENT_BRIDGE_SECRET}
-  CRON_SECRET: ${CRON_SECRET}
-  MCP_ENCRYPTION_KEY: ${MCP_ENCRYPTION_KEY}
-  CHAT_EVENT_ENCRYPTION_KEY: ${CHAT_EVENT_ENCRYPTION_KEY}
+# it. No `build:` sections (Coolify's compose-build path is slow/fragile for
+# this 1.3GB Bun/Turborepo image), and pull_policy: never keeps compose from
+# trying to pull the local-only image from a registry.
 
 services:
   crm-postgres:
     image: postgres:17-alpine
     restart: unless-stopped
+    env_file: /data/crm/crm.env
     environment:
       POSTGRES_USER: crm
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: crm
     volumes:
       - crm-postgres:/var/lib/postgresql/data
@@ -55,8 +41,9 @@ services:
     restart: unless-stopped
     # Migrations are idempotent and run on every API start.
     command: sh -c "cd packages/db && bunx prisma migrate deploy && cd ../../apps/api && exec bun run start:prod"
+    env_file: /data/crm/crm.env
     environment:
-      <<: *crm-env
+      NODE_ENV: production
       PORT: "3001"
     depends_on:
       crm-postgres:
@@ -83,8 +70,9 @@ services:
     pull_policy: never
     restart: unless-stopped
     command: sh -c "cd apps/app && exec bun run start"
+    env_file: /data/crm/crm.env
     environment:
-      <<: *crm-env
+      NODE_ENV: production
       PORT: "3000"
     depends_on:
       crm-postgres:
@@ -106,8 +94,9 @@ services:
     pull_policy: never
     restart: unless-stopped
     command: sh -c "cd apps/agent && exec bun run start"
+    env_file: /data/crm/crm.env
     environment:
-      <<: *crm-env
+      NODE_ENV: production
       AGENT_PORT: "2000"
     depends_on:
       crm-postgres:
