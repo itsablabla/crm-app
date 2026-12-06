@@ -33,18 +33,19 @@ ARG API_URL=https://crm.app.garza.online
 ARG APP_URL=https://crm.app.garza.online
 WORKDIR /crm
 RUN git clone --depth 1 --branch "${CRM_REF}" https://github.com/trycompai/crm.git .
-RUN bun install --frozen-lockfile
-# eve's DefaultSandbox resolves to the "just-bash" provider outside Vercel,
-# and that package is not bundled with eve (build AND runtime need it).
-RUN cd apps/agent && bun add just-bash@3.6.2
-# Dummy DB URL: the build must not need a live database. If a prerender ever
-# touches Prisma it fails the build loudly rather than silently using prod.
+# Build-time environment. DATABASE_URL is a dummy: prisma's postinstall and
+# config loader require the variable to exist (no live database is reached;
+# a prerender that touched real data would fail loudly instead).
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     API_URL=${API_URL} \
     APP_URL=${APP_URL} \
     NEXT_PUBLIC_API_URL=${API_URL} \
     DATABASE_URL="postgresql://build:build@localhost:5432/build?schema=public"
+RUN bun install --frozen-lockfile
+# eve's DefaultSandbox resolves to the "just-bash" provider outside Vercel,
+# and that package is not bundled with eve (build AND runtime need it).
+RUN cd apps/agent && bun add just-bash@3.6.2
 RUN bun run build
 
 FROM base AS runtime
