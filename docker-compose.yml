@@ -1,10 +1,11 @@
 # Comp AI CRM on Coolify.
 #
-# The base domain https://crm.app.garza.online is set on the `crm-app`
-# service through Coolify (compose-domain / UI domain setting), which
-# generates the standard Traefik labels for it. Everything under /api/* is
-# routed to the NestJS API with the dedicated router below (priority 100,
-# same host), matching how the API serves /api/auth/* on its own origin.
+# Domains: the app is served at https://comp.garzahub.app (Coolify
+# compose-domain on the `crm-app` service) and the API at
+# https://api.comp.garzahub.app through the dedicated router below — the
+# exact redirect host of the existing "Comp CRM Google OAuth" client
+# (halfassmart.com org, Internal consent). AUTH_COOKIE_DOMAIN=.garzahub.app
+# lets one session cookie cover both subdomains.
 #
 # Configuration: Coolify application environment variables, interpolated into
 # ${VARIABLES} below. Values with trailing "=" must be created through the
@@ -28,6 +29,7 @@ x-crm-env: &crm-env
   APP_URL: ${APP_URL}
   AGENT_URL: http://crm-agent:2000
   AGENT_BRIDGE_SECRET: ${AGENT_BRIDGE_SECRET}
+  AUTH_COOKIE_DOMAIN: ${AUTH_COOKIE_DOMAIN}
   CRON_SECRET: ${CRON_SECRET}
   MCP_ENCRYPTION_KEY: ${MCP_ENCRYPTION_KEY}
   CHAT_EVENT_ENCRYPTION_KEY: ${CHAT_EVENT_ENCRYPTION_KEY}
@@ -71,7 +73,7 @@ services:
       start_period: 30s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.crm-api.rule=Host(`crm.app.garza.online`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.crm-api.rule=Host(`api.comp.garzahub.app`) && PathPrefix(`/api`)"
       - "traefik.http.routers.crm-api.entrypoints=https"
       - "traefik.http.routers.crm-api.priority=100"
       - "traefik.http.routers.crm-api.tls=true"
