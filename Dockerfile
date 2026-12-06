@@ -15,7 +15,7 @@
 
 FROM node:22-bookworm-slim AS base
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ca-certificates openssl curl \
+ && apt-get install -y --no-install-recommends git ca-certificates openssl curl unzip \
  && rm -rf /var/lib/apt/lists/*
 ENV BUN_VERSION=1.4.0
 RUN curl -fsSL https://bun.sh/install | bash
