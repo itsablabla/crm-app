@@ -6,11 +6,9 @@
 # routed to the NestJS API with the dedicated router below (priority 100,
 # same host), matching how the API serves /api/auth/* on its own origin.
 #
-# Configuration: /data/crm/crm.env on the Docker host (root:root 0600) holds
-# every environment value — see README. It is mounted with env_file: instead
-# of Coolify env interpolation on purpose: the base64 secrets end in "=" and
-# get mangled through the Coolify env-row/interpolation pipeline. env_file
-# delivers the bytes verbatim.
+# Configuration: Coolify application environment variables, interpolated into
+# ${VARIABLES} below. Values with trailing "=" must be created through the
+# API/CLI as one row per key (duplicates make empty rows win).
 #
 # Prebuilt image: the monorepo image is built once (see README) and tagged
 # `crm-app:latest` on the Docker host; all three runtime services reference
@@ -18,12 +16,28 @@
 # this 1.3GB Bun/Turborepo image), and pull_policy: never keeps compose from
 # trying to pull the local-only image from a registry.
 
+x-crm-env: &crm-env
+  NODE_ENV: production
+  DATABASE_URL: ${DATABASE_URL}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+  ALLOWED_SIGN_IN: ${ALLOWED_SIGN_IN}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+  API_URL: ${API_URL}
+  APP_URL: ${APP_URL}
+  AGENT_URL: http://crm-agent:2000
+  AGENT_BRIDGE_SECRET: ${AGENT_BRIDGE_SECRET}
+  CRON_SECRET: ${CRON_SECRET}
+  MCP_ENCRYPTION_KEY: ${MCP_ENCRYPTION_KEY}
+  CHAT_EVENT_ENCRYPTION_KEY: ${CHAT_EVENT_ENCRYPTION_KEY}
+
 services:
   crm-postgres:
     image: postgres:17-alpine
     restart: unless-stopped
-    env_file: /data/crm/crm.env
     environment:
+      <<: *crm-env
       POSTGRES_USER: crm
       POSTGRES_DB: crm
     volumes:
@@ -41,9 +55,8 @@ services:
     restart: unless-stopped
     # Migrations are idempotent and run on every API start.
     command: sh -c "cd packages/db && bunx prisma migrate deploy && cd ../../apps/api && exec bun run start:prod"
-    env_file: /data/crm/crm.env
     environment:
-      NODE_ENV: production
+      <<: *crm-env
       PORT: "3001"
     depends_on:
       crm-postgres:
@@ -70,9 +83,8 @@ services:
     pull_policy: never
     restart: unless-stopped
     command: sh -c "cd apps/app && exec bun run start"
-    env_file: /data/crm/crm.env
     environment:
-      NODE_ENV: production
+      <<: *crm-env
       PORT: "3000"
     depends_on:
       crm-postgres:
@@ -94,9 +106,8 @@ services:
     pull_policy: never
     restart: unless-stopped
     command: sh -c "cd apps/agent && exec bun run start"
-    env_file: /data/crm/crm.env
     environment:
-      NODE_ENV: production
+      <<: *crm-env
       AGENT_PORT: "2000"
     depends_on:
       crm-postgres:
