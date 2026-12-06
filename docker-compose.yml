@@ -8,6 +8,13 @@
 #
 # All ${VARIABLES} are resolved by Coolify from the application's
 # environment variables.
+#
+# Build-once pattern: only `crm-app` carries `build:`; `crm-api` and
+# `crm-agent` reference the resulting image tag by name, so Coolify composes
+# the monorepo image a single time instead of three times concurrently
+# (building a large Bun/Turborepo image 3 ways deadlocks on BuildKit stage
+# locks). The runtime image has all three entrypoints; each service picks
+# its own command.
 
 x-crm-env: &crm-env
   NODE_ENV: production
@@ -41,7 +48,8 @@ services:
       retries: 20
 
   crm-api:
-    build: .
+    # Reuses the image built by crm-app (build-once).
+    image: crm-app
     restart: unless-stopped
     # Migrations are idempotent and run on every API start.
     command: sh -c "cd packages/db && bunx prisma migrate deploy && cd ../../apps/api && exec bun run start:prod"
@@ -70,6 +78,7 @@ services:
 
   crm-app:
     build: .
+    image: crm-app
     restart: unless-stopped
     command: sh -c "cd apps/app && exec bun run start"
     environment:
@@ -90,7 +99,8 @@ services:
       start_period: 30s
 
   crm-agent:
-    build: .
+    # Reuses the image built by crm-app (build-once).
+    image: crm-app
     restart: unless-stopped
     command: sh -c "cd apps/agent && exec bun run start"
     environment:
