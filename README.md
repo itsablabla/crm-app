@@ -8,9 +8,23 @@ and no app Dockerfile; this repo adds one:
 
 - `Dockerfile` — clones trycompai/crm at a pinned release tag, `bun install`,
   `bun run build`, and ships the whole tree as a runtime image.
-- `docker-compose.yml` — runs that image three times (api, app, agent) plus
-  Postgres 17. The API applies Prisma migrations on every start
-  (`prisma migrate deploy` is idempotent).
+- `docker-compose.yml` — references the prebuilt `crm-app:latest` image three
+  times (api, app, agent) plus Postgres 17. There are no `build:` sections:
+  the image is built once (below) because Coolify's compose-build path is
+  slow/fragile for this 1.3 GB Bun/Turborepo image on this server. The API
+  applies Prisma migrations on every start (`prisma migrate deploy` is
+  idempotent).
+
+## Building the image
+
+On the Coolify server, from a checkout of this repo:
+
+```sh
+docker build -t crm-app:latest .   # ~15 min; layer cache reuses most of it
+```
+
+To upgrade: change `CRM_REF` in the Dockerfile to the new tag, rebuild, then
+redeploy the application in Coolify.
 
 ## Services
 
@@ -27,7 +41,7 @@ agent needs no public route.
 ## Configuration
 
 All values are Coolify environment variables on the application (no secrets
-in this repo). Required:
+in this repo). `crm.env.example` lists them. Required:
 
 - `DATABASE_URL` — `postgresql://crm:<pw>@crm-postgres:5432/crm?schema=public`
 - `POSTGRES_PASSWORD` — must match `DATABASE_URL`
@@ -41,4 +55,5 @@ in this repo). Required:
 
 ## Upgrading
 
-Change `CRM_REF` in the Dockerfile to the new release tag and redeploy.
+Change `CRM_REF` in the Dockerfile to the new release tag, rebuild the image
+on the server, and redeploy.

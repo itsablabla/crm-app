@@ -9,12 +9,12 @@
 # All ${VARIABLES} are resolved by Coolify from the application's
 # environment variables.
 #
-# Build-once pattern: only `crm-app` carries `build:`; `crm-api` and
-# `crm-agent` reference the resulting image tag by name, so Coolify composes
-# the monorepo image a single time instead of three times concurrently
-# (building a large Bun/Turborepo image 3 ways deadlocks on BuildKit stage
-# locks). The runtime image has all three entrypoints; each service picks
-# its own command.
+# Prebuilt image: the monorepo image is built once (see README) and tagged
+# `crm-app:latest` on the Docker host; all three runtime services reference
+# it and pick their own command. No `build:` sections here on purpose —
+# Coolify's compose-build path is slow/fragile for this 1.3GB Bun/Turborepo
+# image on this server, and the runtime image already contains all three
+# entrypoints.
 
 x-crm-env: &crm-env
   NODE_ENV: production
@@ -48,7 +48,7 @@ services:
       retries: 20
 
   crm-api:
-    # Reuses the image built by crm-app (build-once).
+    # Prebuilt monorepo image (see README).
     image: crm-app
     restart: unless-stopped
     # Migrations are idempotent and run on every API start.
@@ -77,7 +77,6 @@ services:
       - "traefik.http.services.crm-api.loadbalancer.server.port=3001"
 
   crm-app:
-    build: .
     image: crm-app
     restart: unless-stopped
     command: sh -c "cd apps/app && exec bun run start"
@@ -99,7 +98,7 @@ services:
       start_period: 30s
 
   crm-agent:
-    # Reuses the image built by crm-app (build-once).
+    # Prebuilt monorepo image (see README).
     image: crm-app
     restart: unless-stopped
     command: sh -c "cd apps/agent && exec bun run start"
