@@ -1,0 +1,112 @@
+# Comp AI CRM on Coolify.
+#
+# The base domain https://crm.app.garza.online is set on the `crm-app`
+# service through Coolify (compose-domain / UI domain setting), which
+# generates the standard Traefik labels for it. Everything under /api/* is
+# routed to the NestJS API with the dedicated router below (priority 100,
+# same host), matching how the API serves /api/auth/* on its own origin.
+#
+# All ${VARIABLES} are resolved by Coolify from the application's
+# environment variables.
+
+x-crm-env: &crm-env
+  NODE_ENV: production
+  DATABASE_URL: ${DATABASE_URL}
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+  ALLOWED_SIGN_IN: ${ALLOWED_SIGN_IN}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+  API_URL: ${API_URL}
+  APP_URL: ${APP_URL}
+  AGENT_URL: http://crm-agent:2000
+  AGENT_BRIDGE_SECRET: ${AGENT_BRIDGE_SECRET}
+  CRON_SECRET: ${CRON_SECRET}
+  MCP_ENCRYPTION_KEY: ${MCP_ENCRYPTION_KEY}
+  CHAT_EVENT_ENCRYPTION_KEY: ${CHAT_EVENT_ENCRYPTION_KEY}
+
+services:
+  crm-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: crm
+    volumes:
+      - crm-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm -d crm"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  crm-api:
+    build: .
+    restart: unless-stopped
+    # Migrations are idempotent and run on every API start.
+    command: sh -c "cd packages/db && bunx prisma migrate deploy && cd ../../apps/api && exec bun run start:prod"
+    environment:
+      <<: *crm-env
+      PORT: "3001"
+    depends_on:
+      crm-postgres:
+        condition: service_healthy
+    expose:
+      - "3001"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('net').connect(3001,'127.0.0.1',()=>process.exit(0)).on('error',()=>process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.crm-api.rule=Host(`crm.app.garza.online`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.crm-api.entrypoints=https"
+      - "traefik.http.routers.crm-api.priority=100"
+      - "traefik.http.routers.crm-api.tls=true"
+      - "traefik.http.routers.crm-api.tls.certresolver=letsencrypt"
+      - "traefik.http.services.crm-api.loadbalancer.server.port=3001"
+
+  crm-app:
+    build: .
+    restart: unless-stopped
+    command: sh -c "cd apps/app && exec bun run start"
+    environment:
+      <<: *crm-env
+      PORT: "3000"
+    depends_on:
+      crm-postgres:
+        condition: service_healthy
+      crm-api:
+        condition: service_started
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:3000/"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  crm-agent:
+    build: .
+    restart: unless-stopped
+    command: sh -c "cd apps/agent && exec bun run start"
+    environment:
+      <<: *crm-env
+      AGENT_PORT: "2000"
+    depends_on:
+      crm-postgres:
+        condition: service_healthy
+    expose:
+      - "2000"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('net').connect(2000,'127.0.0.1',()=>process.exit(0)).on('error',()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+volumes:
+  crm-postgres:

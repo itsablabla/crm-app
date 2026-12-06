@@ -1,0 +1,54 @@
+# Comp AI CRM (https://github.com/trycompai/crm) containerized for Coolify.
+# Upstream is a Bun/Turborepo monorepo with three processes:
+#   apps/app   Next.js  (next start, PORT)
+#   apps/api   NestJS   (bun apps/api/dist/main.js, PORT)
+#   apps/agent eve      (bun apps/agent/scripts/start.ts, AGENT_PORT)
+# This image builds the whole monorepo once; docker-compose.yml runs it three
+# times with different commands. All configuration is real environment
+# variables at runtime (upstream: "Real environment variables always win").
+#
+# Notes:
+# - apps/api/src/generated/server.ts is committed upstream and the build never
+#   regenerates it (turbo `build` task only), so no special handling is needed.
+# - packages/db postinstall runs `prisma generate` during bun install.
+# - Migrations run at API startup: `prisma migrate deploy`.
+
+FROM node:22-bookworm-slim AS base
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates openssl curl \
+ && rm -rf /var/lib/apt/lists/*
+ENV BUN_VERSION=1.4.0
+RUN curl -fsSL https://bun.sh/install | bash
+ENV BUN_INSTALL="/root/.bun" PATH="/root/.bun/bin:${PATH}"
+
+FROM base AS build
+# Pin the upstream release tag (default branch of the repo is `release`,
+# the tagged release is what you want when running this).
+ARG CRM_REF=v1.16.0
+# Public origins, needed at build time because Next.js bakes
+# NEXT_PUBLIC_API_URL into the client bundle.
+ARG API_URL=https://crm.app.garza.online
+ARG APP_URL=https://crm.app.garza.online
+WORKDIR /crm
+RUN git clone --depth 1 --branch "${CRM_REF}" https://github.com/trycompai/crm.git .
+RUN bun install --frozen-lockfile
+# Dummy DB URL: the build must not need a live database. If a prerender ever
+# touches Prisma it fails the build loudly rather than silently using prod.
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    API_URL=${API_URL} \
+    APP_URL=${APP_URL} \
+    NEXT_PUBLIC_API_URL=${API_URL} \
+    DATABASE_URL="postgresql://build:build@localhost:5432/build?schema=public"
+RUN bun run build
+
+FROM base AS runtime
+WORKDIR /crm
+COPY --from=build /crm .
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    CRM_TELEMETRY_DISABLED=1
+EXPOSE 3000 3001 2000
+# Default entrypoint: the API (migrations + start). docker-compose.yml
+# overrides the command for the app and agent services.
+CMD ["sh", "-c", "cd packages/db && bunx prisma migrate deploy && cd ../../apps/api && exec bun run start:prod"]
