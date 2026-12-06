@@ -14,7 +14,8 @@
 # it and pick their own command. No `build:` sections here on purpose —
 # Coolify's compose-build path is slow/fragile for this 1.3GB Bun/Turborepo
 # image on this server, and the runtime image already contains all three
-# entrypoints.
+# entrypoints. pull_policy: never keeps compose from trying to pull the
+# local-only image from a registry.
 
 x-crm-env: &crm-env
   NODE_ENV: production
@@ -48,8 +49,9 @@ services:
       retries: 20
 
   crm-api:
-    # Prebuilt monorepo image (see README).
+    # Prebuilt monorepo image (see README); never pull — it exists only locally.
     image: crm-app
+    pull_policy: never
     restart: unless-stopped
     # Migrations are idempotent and run on every API start.
     command: sh -c "cd packages/db && bunx prisma migrate deploy && cd ../../apps/api && exec bun run start:prod"
@@ -78,6 +80,7 @@ services:
 
   crm-app:
     image: crm-app
+    pull_policy: never
     restart: unless-stopped
     command: sh -c "cd apps/app && exec bun run start"
     environment:
@@ -98,8 +101,9 @@ services:
       start_period: 30s
 
   crm-agent:
-    # Prebuilt monorepo image (see README).
+    # Prebuilt monorepo image (see README); never pull — it exists only locally.
     image: crm-app
+    pull_policy: never
     restart: unless-stopped
     command: sh -c "cd apps/agent && exec bun run start"
     environment:
