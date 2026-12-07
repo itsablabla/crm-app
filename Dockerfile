@@ -1,4 +1,7 @@
 # Comp AI CRM (https://github.com/trycompai/crm) containerized for Coolify.
+# Built from the itsablabla/crm fork (release branch) which carries the
+# Manifest OpenAI-compatible model wiring in apps/agent/agent/lib/model.ts.
+# MANIFEST_API_KEY must be present at runtime for the agent's LLM.
 # Upstream is a Bun/Turborepo monorepo with three processes:
 #   apps/app   Next.js  (next start, PORT)
 #   apps/api   NestJS   (bun apps/api/dist/main.js, PORT)
@@ -29,10 +32,11 @@ FROM base AS build
 ARG CRM_REF=v1.16.0
 # Public origins, needed at build time because Next.js bakes
 # NEXT_PUBLIC_API_URL into the client bundle.
-ARG API_URL=https://crm.app.garza.online
-ARG APP_URL=https://crm.app.garza.online
+ARG API_URL=https://comp.garzahub.app
+ARG APP_URL=https://comp.garzahub.app
+ARG MANIFEST_API_KEY
 WORKDIR /crm
-RUN git clone --depth 1 --branch "${CRM_REF}" https://github.com/trycompai/crm.git .
+RUN git clone --depth 1 --branch "${CRM_REF}" https://github.com/itsablabla/crm.git .
 # Build-time environment. DATABASE_URL is a dummy: prisma's postinstall and
 # config loader require the variable to exist (no live database is reached;
 # a prerender that touched real data would fail loudly instead).
@@ -55,6 +59,8 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     CRM_TELEMETRY_DISABLED=1
 EXPOSE 3000 3001 2000
+# The agent runs on the Manifest endpoint; the API/app ignore this var.
+ENV MANIFEST_API_KEY=${MANIFEST_API_KEY}
 # Default entrypoint: the API (migrations + start). docker-compose.yml
 # overrides the command for the app and agent services.
 CMD ["sh", "-c", "cd packages/db && bunx prisma migrate deploy && cd ../../apps/api && exec bun run start:prod"]

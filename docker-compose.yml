@@ -16,6 +16,9 @@
 # it. No `build:` sections (Coolify's compose-build path is slow/fragile for
 # this 1.3GB Bun/Turborepo image), and pull_policy: never keeps compose from
 # trying to pull the local-only image from a registry.
+#
+# MANIFEST_API_KEY (the research agent's LLM key for the Manifest endpoint)
+# is injected into every service at runtime.
 
 x-crm-env: &crm-env
   NODE_ENV: production
@@ -33,6 +36,7 @@ x-crm-env: &crm-env
   CRON_SECRET: ${CRON_SECRET}
   MCP_ENCRYPTION_KEY: ${MCP_ENCRYPTION_KEY}
   CHAT_EVENT_ENCRYPTION_KEY: ${CHAT_EVENT_ENCRYPTION_KEY}
+  MANIFEST_API_KEY: ${MANIFEST_API_KEY}
 
 services:
   crm-postgres:
@@ -51,11 +55,9 @@ services:
       retries: 20
 
   crm-api:
-    # Prebuilt monorepo image (see README); never pull — it exists only locally.
     image: crm-app
     pull_policy: never
     restart: unless-stopped
-    # Migrations are idempotent and run on every API start.
     command: sh -c "cd packages/db && bunx prisma migrate deploy && cd ../../apps/api && exec bun run start:prod"
     environment:
       <<: *crm-env
@@ -103,7 +105,6 @@ services:
       start_period: 30s
 
   crm-agent:
-    # Prebuilt monorepo image (see README); never pull — it exists only locally.
     image: crm-app
     pull_policy: never
     restart: unless-stopped
