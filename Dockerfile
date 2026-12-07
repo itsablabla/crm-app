@@ -27,9 +27,8 @@ RUN curl -fsSL https://bun.sh/install | bash
 ENV BUN_INSTALL="/root/.bun" PATH="/root/.bun/bin:${PATH}"
 
 FROM base AS build
-# Pin the upstream release tag (default branch of the repo is `release`,
-# the tagged release is what you want when running this).
-ARG CRM_REF=v1.16.0
+# Pin the fork's release branch, which carries the Manifest model wiring.
+ARG CRM_REF=release
 # Public origins, needed at build time because Next.js bakes
 # NEXT_PUBLIC_API_URL into the client bundle.
 ARG API_URL=https://comp.garzahub.app
@@ -46,7 +45,10 @@ ENV NODE_ENV=production \
     APP_URL=${APP_URL} \
     NEXT_PUBLIC_API_URL=${API_URL} \
     DATABASE_URL="postgresql://build:build@localhost:5432/build?schema=public"
-RUN bun install --frozen-lockfile
+# Non-frozen install: the fork declares @ai-sdk/openai-compatible (for the
+# Manifest model) but has not committed the matching bun.lock, so bun must be
+# allowed to resolve and add it at build time.
+RUN bun install --no-save
 # eve's DefaultSandbox resolves to the "just-bash" provider outside Vercel,
 # and that package is not bundled with eve (build AND runtime need it).
 RUN cd apps/agent && bun add just-bash@3.6.2
