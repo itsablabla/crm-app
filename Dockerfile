@@ -45,13 +45,14 @@ ENV NODE_ENV=production \
     APP_URL=${APP_URL} \
     NEXT_PUBLIC_API_URL=${API_URL} \
     DATABASE_URL="postgresql://build:build@localhost:5432/build?schema=public"
-# Non-frozen install: the fork declares @ai-sdk/openai-compatible (for the
-# Manifest model) but has not committed the matching bun.lock, so bun must be
-# allowed to resolve and add it at build time.
+# Install workspace deps, then explicitly add the two packages the fork
+# needs that are not yet in its committed lockfile / node_modules:
+# - @ai-sdk/openai-compatible — the Manifest model provider (imported by
+#   apps/agent/agent/lib/model.ts)
+# - just-bash — eve's DefaultSandbox provider outside Vercel (build AND
+#   runtime need it)
 RUN bun install --no-save
-# eve's DefaultSandbox resolves to the "just-bash" provider outside Vercel,
-# and that package is not bundled with eve (build AND runtime need it).
-RUN cd apps/agent && bun add just-bash@3.6.2
+RUN cd apps/agent && bun add @ai-sdk/openai-compatible@^3.0.100 just-bash@3.6.2
 RUN bun run build
 
 FROM base AS runtime
